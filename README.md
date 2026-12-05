@@ -1,83 +1,153 @@
-# Домашнее задание к занятию «2.4. Потоки RxJS»
+# RxJS Search API 🔍
 
-**Правила выполнения домашней работы.** 
-* Выполняйте домашнее задание в отдельной ветке проекта на GitHub.
-* В поле для сдачи работы прикрепите ссылку на ваш проект в Git.
-* На проверку можно отправить как все задачи вместе, так и каждую задачу по отдельности. 
-* Во время проверки вашей домашней работы по частям будет стоять статус «На доработке».
-* Любые вопросы по решению задач можете задавать в чате учебной группы.
+RESTful API для поиска по GitHub и GitLab, построенный на фреймворке NestJS с использованием потоков RxJS.
+Проект создан в рамках домашнего задания «2.4. Потоки RxJS» и демонстрирует работу с операторами RxJS (`from`, `of`, `switchMap`, `map`, `mergeAll`, `take`, `toArray`, `firstValueFrom`).
 
-### Подготовьте рабочую среду для дальнейшей работы.
+## Содержание
+- [Технологии](#технологии)
+- [Установка и запуск](#установка-и-запуск)
+- [API Эндпоинты](#api-эндпоинты)
+- [Как это работает](#как-это-работает)
+- [Структура проекта](#структура-проекта)
 
-#### Клонируйте проект из репозитория.
+## Технологии
 
-Разверните стартовый проект у себя на локальной машине.
+- **NestJS 10** - прогрессивный фреймворк для Node.js приложений
+- **RxJS 7** - библиотека реактивных потоков (основной инструмент задания)
+- **Axios** (`@nestjs/axios`) - HTTP-клиент, заворачиваемый в поток RxJS
+- **TypeScript** - типизированный JavaScript
 
-**Выполните задания.**
+## Установка и запуск
 
-**Задание 1.**
-
-Сделайте обращение к GitHub API, как в примерах на лекции, с использованием RxJS. 
-Пример реализации этого запроса предоставлен в стартовом проекте.
-```sh
-https://api.github.com/search/repositories?q=${текст запроса}
-```
-
-**Задание 2.**
-
-С использованием RxJS сделайте запросы к любому общедоступному API (например, аналогичное с GitHub API [GitLab](https://docs.gitlab.com/ee/api/README.html#basic-usage)).
-```sh
-https://gitlab.com/api/v4/projects?search=${текст запроса}
-```
-
-В основе мы используем стартовый пакет NestJS
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Installation
+### Предварительные требования
+- Установленный Node.js (версия 18 или выше)
+- Установленный npm (менеджер пакетов)
 
 ```bash
-$ npm install
+# Клонируйте репозиторий
+git clone https://github.com/jenycher/ndtf-rxjs.git
+cd ndtf-rxjs
+
+# Установите зависимости
+npm install
 ```
 
-## Running the app
+### Запуск
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+# Режим разработки (с горячей перезагрузкой)
+npm run start:dev
 ```
 
-## Test
+Приложение запустится на `http://localhost:3000`
+
+## API Эндпоинты
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| `GET` | `/rxjs/repositories?text=...&hub=github` | Поиск репозиториев по GitHub API |
+| `GET` | `/rxjs/repositories?text=...&hub=gitlab` | Поиск проектов по GitLab API |
+
+| Параметр | Описание |
+|----------|----------|
+| `text` | Текст поискового запроса |
+| `hub` | Источник поиска: `github` (по умолчанию) или `gitlab` |
+
+### Пример запроса
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+curl "http://localhost:3000/rxjs/repositories?text=rust&hub=gitlab"
 ```
 
-## Support
+**Ответ (200 OK)** — первые 10 найденных проектов:
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+```json
+[
+  {
+    "id": 1440164,
+    "name": "gitlab-rust",
+    "path_with_namespace": "gitlab-org/gitlab-rust",
+    ...
+  }
+]
+```
 
-## Stay in touch
+## Как это работает
 
-- Author - [Kamil Myśliwiec](https://kamilmysliwiec.com)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+Поисковая логика находится в `src/rxjs/rxjs.service.ts` и целиком построена на операторах RxJS.
 
-## License
+### Задание 1 - запрос к GitHub API
 
-Nest is [MIT licensed](LICENSE).
+```typescript
+private getGithub(text: string, count: number): Observable<any> {
+  return from(axios.get(`${this.githubURL}${text}`))
+    .pipe(
+      map((res: any) => res.data.items),
+      mergeAll(),
+    )
+    .pipe(take(count));
+}
+```
+
+`from` превращает промис axios в поток, `map` извлекает массив результатов, `mergeAll` разворачивает массив в поток элементов, `take(count)` отбирает первые 10.
+
+### Задание 2 - запрос к GitLab API
+
+```typescript
+private getGitlab(text: string, count: number): Observable<any> {
+  return from(axios.get(`${this.gitlabURL}${text}`))
+    .pipe(
+      map((res: any) => res.data), // GitLab возвращает массив без обёртки items
+      mergeAll(),
+    )
+    .pipe(take(count));
+}
+```
+
+### Выбор источника через RxJS
+
+```typescript
+searchRepositories(text: string, hub: string): Promise<any> {
+  const source$ = of(hub).pipe(
+    switchMap((hub: string) =>
+      hub === "gitlab" ? this.getGitlab(text, 10) : this.getGithub(text, 10),
+    ),
+  );
+
+  return firstValueFrom(source$.pipe(toArray()));
+}
+```
+
+Параметр `hub` становится элементом потока (`of(hub)`), `switchMap` динамически выбирает поток - запрос к GitHub или GitLab, `toArray` собирает элементы обратно в массив, `firstValueFrom` превращает итоговый поток в промис для контроллера.
+
+## Структура проекта
+
+```
+ndtf-rxjs/
+├── src/
+│   ├── rxjs/
+│   │   ├── interfaces/
+│   │   │   └── text-param.ts         # интерфейс параметров запроса (text, hub)
+│   │   ├── rxjs.controller.ts        # Контроллер (маршрут /rxjs/repositories)
+│   │   ├── rxjs.service.ts           # Сервис (логика поиска на RxJS)
+│   │   └── rxjs.module.ts            # Модуль
+│   ├── app.controller.ts             # Корневой контроллер
+│   ├── app.module.ts                 # Корневой модуль
+│   └── main.ts                       # Точка входа
+├── test/                             # E2E тесты
+├── package.json
+├── tsconfig.json
+├── nest-cli.json
+└── README.md
+```
+
+## Тесты
+
+| Команда | Описание |
+|---------|----------|
+| `npm run test` | Юнит-тесты (jest) |
+| `npm run test:e2e` | E2E тесты (supertest) |
+
+## Лицензия
+
+UNLICENSED (учебный проект)
